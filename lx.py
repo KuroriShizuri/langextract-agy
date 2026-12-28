@@ -280,8 +280,13 @@ def main(argv=None):
     results = []
     texts = {}
     for path in args.text:
-        text = sys.stdin.read() if path == "-" else \
-            open(path, encoding="utf-8").read()
+        if path == "-":
+            text = sys.stdin.read()
+        else:
+            try:
+                text = open(path, encoding="utf-8").read()
+            except OSError as exc:
+                raise SystemExit(f"cannot read {path}: {exc.strerror}")
         if not text.strip():
             print(f"warning: {path} is empty, skipped", file=sys.stderr)
             texts[path] = text
