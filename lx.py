@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 __version__ = "1.0.0"
@@ -66,14 +67,25 @@ def call_agy(prompt, model=None, timeout=600, effort="low"):
            "--json-schema", json.dumps(SCHEMA), "--effort", effort]
     if model:
         cmd += ["--model", model]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    except FileNotFoundError:
-        raise SystemExit(f"agy binary not found at {AGY}; set AGY_BIN to its path")
-    except subprocess.TimeoutExpired:
-        raise SystemExit(f"agy timed out after {timeout}s")
+    proc = None
+    for attempt in range(3):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  timeout=timeout)
+        except FileNotFoundError:
+            raise SystemExit(
+                f"agy binary not found at {AGY}; set AGY_BIN to its path")
+        except subprocess.TimeoutExpired:
+            proc = None
+        if proc is not None and proc.returncode == 0:
+            break
+        if attempt < 2:
+            time.sleep(2 ** attempt)
+    if proc is None:
+        raise SystemExit(f"agy timed out after {timeout}s (3 attempts)")
     if proc.returncode != 0:
-        raise SystemExit(f"agy failed (exit {proc.returncode}): {proc.stderr[-500:]}")
+        raise SystemExit(
+            f"agy failed (exit {proc.returncode}): {proc.stderr[-500:]}")
     try:
         payload = _find_extractions(json.loads(proc.stdout))
     except ValueError:
@@ -109,8 +121,20 @@ def extract(text, prompt, examples=None, model="gemini-4-neon-low",
     example_block = ""
     if examples:
         example_block = "\nExamples:\n" + json.dumps(examples, ensure_ascii=False)
-    chunks = [(offset, text[offset:offset + chunk_size])
-              for offset in range(0, len(text), chunk_size)]
+    chunks = []
+    offset = 0
+    while offset < len(text):
+        end = min(offset + chunk_size, len(text))
+        if end < len(text):
+            # Prefer a paragraph or sentence boundary so entities are not
+            # cut in half; fall back to the hard limit.
+            window = text[offset:end]
+            cut = max(window.rfind("\n\n"), window.rfind(". "),
+                      window.rfind("\n"))
+            if cut > chunk_size // 2:
+                end = offset + cut + 1
+        chunks.append((offset, text[offset:end]))
+        offset = end
     # Identical chunks (repeated boilerplate, templates) are extracted once
     # and their spans remapped to every occurrence.
     unique = {}
@@ -131,8 +155,10 @@ def extract(text, prompt, examples=None, model="gemini-4-neon-low",
         items = ground(call_agy(full_prompt, model), chunk, 0)
         if use_cache:
             os.makedirs(CACHE_DIR, exist_ok=True)
-            with open(cache_path, "w", encoding="utf-8") as fh:
+            tmp_path = f"{cache_path}.{os.getpid()}.tmp"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
                 json.dump(items, fh, ensure_ascii=False)
+            os.replace(tmp_path, cache_path)
         return items
 
     unique_chunks = list(unique)
@@ -183,7 +209,8 @@ def main(argv=None):
         prog="lx",
         description="Extract structured data from unstructured text using the "
                     "agy CLI as the model. Spans are verified verbatim.")
-    parser.add_argument("text", help="input text file, or - for stdin")
+    parser.add_argument("text", nargs="+",
+                        help="input text file(s), or - for stdin")
     parser.add_argument("--prompt", required=True, help="extraction instruction")
     parser.add_argument("--examples",
                         help="JSON few-shot examples file: "
@@ -206,14 +233,22 @@ def main(argv=None):
                         version=f"lx {__version__}")
     args = parser.parse_args(argv)
 
-    text = sys.stdin.read() if args.text == "-" else \
-        open(args.text, encoding="utf-8").read()
     examples = None
     if args.examples:
         examples = json.load(open(args.examples, encoding="utf-8"))
 
-    results = extract(text, args.prompt, examples, args.model or None,
-                      args.chunk, args.jobs, not args.no_cache)
+    results = []
+    texts = {}
+    for path in args.text:
+        text = sys.stdin.read() if path == "-" else \
+            open(path, encoding="utf-8").read()
+        texts[path] = text
+        for item in extract(text, args.prompt, examples, args.model or None,
+                            args.chunk, args.jobs, not args.no_cache):
+            if len(args.text) > 1:
+                item = {"source": path, **item}
+            results.append(item)
+    text = texts[args.text[0]]
     with open(args.out, "w", encoding="utf-8") as fh:
         for item in results:
             fh.write(json.dumps(item, ensure_ascii=False) + "\n")

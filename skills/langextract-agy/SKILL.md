@@ -25,7 +25,7 @@ python3 lx.py input.txt \
 - `--html`: also write a highlight view for human review.
 - Results are cached by content hash and identical chunks are extracted once, so reruns and boilerplate-heavy documents are fast. `--no-cache` bypasses the cache.
 
-Input may be `-` for stdin. Output is JSONL, one extraction per line:
+Input may be `-` for stdin, or several files at once (rows then carry a `source` field). Output is JSONL, one extraction per line:
 `extraction_class`, `extraction_text`, `attributes`, `char_start`, `char_end`, `grounded`.
 
 ## Rules
@@ -33,7 +33,7 @@ Input may be `-` for stdin. Output is JSONL, one extraction per line:
 - Trust `grounded: true` rows; review or drop `grounded: false` rows, they are paraphrases or hallucinations the verifier caught.
 - Keep extraction classes few and stable across a dataset so the JSONL pivots cleanly into a table (e.g. with pandas `read_json(..., lines=True)`).
 - Write the example's `extraction_text` as an exact quote from its `text`, or the model learns to paraphrase.
-- For bulk work, run one file per call and concatenate the JSONL; do not paste whole corpora into a chat prompt.
+- For bulk work, pass all files in one call; cache and chunk deduplication make reruns nearly free. Do not paste whole corpora into a chat prompt.
 
 ## Requirements
 

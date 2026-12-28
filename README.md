@@ -62,7 +62,10 @@ Options: `--model` (default `gemini-4-neon-low`), `--jobs` (parallel chunk calls
 and identical chunks are extracted once with spans remapped),
 `--chunk` (characters per model call, default 12000),
 `--out`, `--html` (highlight view for human review).
-Input `-` reads stdin.
+Input `-` reads stdin. Multiple files are accepted in one run; each row
+then carries a `source` field. Chunks split on paragraph or sentence
+boundaries where possible, failed model calls retry with backoff, and
+cache writes are atomic. Standard library only.
 
 ## Agent skill
 
