@@ -60,7 +60,7 @@ Each JSONL row:
 Options: `--model` (default `gemini-4-neon-low`), `--jobs` (parallel chunk calls, default 4),
 `--no-cache` (results are cached by content hash in `~/.cache/langextract-agy`,
 and identical chunks are extracted once with spans remapped),
-`--chunk` (characters per model call, default 12000),
+`--chunk` (characters per model call, default 2000, recall over speed),
 `--out`, `--html` (highlight view for human review).
 Input `-` reads stdin. Multiple files are accepted in one run; each row
 then carries a `source` field. Chunks split on paragraph or sentence

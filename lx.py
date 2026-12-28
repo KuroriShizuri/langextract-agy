@@ -135,7 +135,7 @@ def _cache_key(prompt, example_block, model, chunk):
 
 
 def extract(text, prompt, examples=None, model="gemini-4-neon-low",
-            chunk_size=12000, jobs=4, use_cache=True):
+            chunk_size=2000, jobs=4, use_cache=True):
     """Extract from full text, chunking long documents. Returns list of dicts."""
     example_block = ""
     if examples:
@@ -173,7 +173,7 @@ def extract(text, prompt, examples=None, model="gemini-4-neon-low",
                 pass  # corrupt cache entry: fall through and re-extract
         full_prompt = (
             f"{prompt}\nRules: extraction_text MUST be an exact quote from the "
-            f"text, never paraphrased, never overlapping. Add attributes where "
+            f"text, never paraphrased, never overlapping. Extract EVERY occurrence, do not skip any. Add attributes where "
             f"useful.{example_block}\n\nText:\n{chunk}"
         )
         items = ground(call_agy(full_prompt, model), chunk, 0)
@@ -253,8 +253,8 @@ def main(argv=None):
     parser.add_argument("--model", default="gemini-4-neon-low",
                         help="agy model name (default gemini-4-neon-low; "
                              "pass empty string for agy's default)")
-    parser.add_argument("--chunk", type=int, default=12000,
-                        help="chunk size in characters (default 12000)")
+    parser.add_argument("--chunk", type=int, default=2000,
+                        help="chunk size in characters (default 2000, small on purpose: recall over speed)")
     parser.add_argument("--jobs", type=int, default=4,
                         help="parallel chunk calls (default 4, 1 = sequential)")
     parser.add_argument("--out", default="extractions.jsonl",
