@@ -7,6 +7,7 @@ must be an exact quote from the source, and its character span is recorded.
 Extractions that cannot be found verbatim are flagged, never silently dropped.
 """
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -93,30 +94,65 @@ def ground(extractions, chunk, offset):
     return extractions
 
 
+CACHE_DIR = os.environ.get(
+    "LX_CACHE_DIR", os.path.expanduser("~/.cache/langextract-agy"))
+
+
+def _cache_key(prompt, example_block, model, chunk):
+    raw = "\0".join([prompt, example_block, model or "", chunk])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def extract(text, prompt, examples=None, model="gemini-4-neon-low",
-            chunk_size=12000, jobs=4):
+            chunk_size=12000, jobs=4, use_cache=True):
     """Extract from full text, chunking long documents. Returns list of dicts."""
     example_block = ""
     if examples:
         example_block = "\nExamples:\n" + json.dumps(examples, ensure_ascii=False)
     chunks = [(offset, text[offset:offset + chunk_size])
               for offset in range(0, len(text), chunk_size)]
+    # Identical chunks (repeated boilerplate, templates) are extracted once
+    # and their spans remapped to every occurrence.
+    unique = {}
+    for offset, chunk in chunks:
+        unique.setdefault(chunk, []).append(offset)
 
-    def run(pair):
-        offset, chunk = pair
+    def run(chunk):
+        key = _cache_key(prompt, example_block, model, chunk)
+        cache_path = os.path.join(CACHE_DIR, key + ".json")
+        if use_cache and os.path.exists(cache_path):
+            with open(cache_path, encoding="utf-8") as fh:
+                return json.load(fh)
         full_prompt = (
             f"{prompt}\nRules: extraction_text MUST be an exact quote from the "
             f"text, never paraphrased, never overlapping. Add attributes where "
             f"useful.{example_block}\n\nText:\n{chunk}"
         )
-        return ground(call_agy(full_prompt, model), chunk, offset)
+        items = ground(call_agy(full_prompt, model), chunk, 0)
+        if use_cache:
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            with open(cache_path, "w", encoding="utf-8") as fh:
+                json.dump(items, fh, ensure_ascii=False)
+        return items
 
-    if jobs <= 1 or len(chunks) == 1:
-        per_chunk = [run(pair) for pair in chunks]
+    unique_chunks = list(unique)
+    if jobs <= 1 or len(unique_chunks) == 1:
+        extracted = [run(chunk) for chunk in unique_chunks]
     else:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            per_chunk = list(pool.map(run, chunks))
-    return [item for chunk_items in per_chunk for item in chunk_items]
+            extracted = list(pool.map(run, unique_chunks))
+
+    results = []
+    for chunk, items in zip(unique_chunks, extracted):
+        for offset in unique[chunk]:
+            for item in items:
+                clone = dict(item)
+                if clone["grounded"]:
+                    clone["char_start"] += offset
+                    clone["char_end"] += offset
+                results.append(clone)
+    results.sort(key=lambda e: (e["char_start"] is None, e["char_start"] or 0))
+    return results
 
 
 def write_html(text, extractions, path):
@@ -162,6 +198,8 @@ def main(argv=None):
                         help="parallel chunk calls (default 4, 1 = sequential)")
     parser.add_argument("--out", default="extractions.jsonl",
                         help="output JSONL path (default extractions.jsonl)")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="ignore the on-disk result cache")
     parser.add_argument("--html", action="store_true",
                         help="also write an HTML highlight view next to --out")
     parser.add_argument("--version", action="version",
@@ -175,7 +213,7 @@ def main(argv=None):
         examples = json.load(open(args.examples, encoding="utf-8"))
 
     results = extract(text, args.prompt, examples, args.model or None,
-                      args.chunk, args.jobs)
+                      args.chunk, args.jobs, not args.no_cache)
     with open(args.out, "w", encoding="utf-8") as fh:
         for item in results:
             fh.write(json.dumps(item, ensure_ascii=False) + "\n")

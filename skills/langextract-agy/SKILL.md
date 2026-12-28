@@ -23,6 +23,7 @@ python3 lx.py input.txt \
 - `--model`: agy model name (default gemini-4-neon-low, fast and accurate enough for extraction; use a stronger model for hard schemas).
 - `--chunk`: characters per model call (default 12000); `--jobs`: parallel chunk calls (default 4). Long documents are chunked automatically and spans stay global.
 - `--html`: also write a highlight view for human review.
+- Results are cached by content hash and identical chunks are extracted once, so reruns and boilerplate-heavy documents are fast. `--no-cache` bypasses the cache.
 
 Input may be `-` for stdin. Output is JSONL, one extraction per line:
 `extraction_class`, `extraction_text`, `attributes`, `char_start`, `char_end`, `grounded`.
