@@ -92,7 +92,26 @@ def call_agy(prompt, model=None, timeout=600, effort="low"):
         payload = None
     if not payload:
         raise SystemExit("agy output did not contain an 'extractions' payload")
-    return payload["extractions"]
+    items = payload["extractions"]
+    if not isinstance(items, list):
+        raise SystemExit("agy 'extractions' payload is not a list")
+    clean = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        cls = item.get("extraction_class")
+        txt = item.get("extraction_text")
+        if not isinstance(cls, str) or not cls.strip():
+            continue
+        if not isinstance(txt, str) or not txt.strip():
+            continue
+        attrs = item.get("attributes")
+        clean.append({
+            "extraction_class": cls.strip(),
+            "extraction_text": txt,
+            "attributes": attrs if isinstance(attrs, dict) else {},
+        })
+    return clean
 
 
 def ground(extractions, chunk, offset):
@@ -145,8 +164,13 @@ def extract(text, prompt, examples=None, model="gemini-4-neon-low",
         key = _cache_key(prompt, example_block, model, chunk)
         cache_path = os.path.join(CACHE_DIR, key + ".json")
         if use_cache and os.path.exists(cache_path):
-            with open(cache_path, encoding="utf-8") as fh:
-                return json.load(fh)
+            try:
+                with open(cache_path, encoding="utf-8") as fh:
+                    cached = json.load(fh)
+                if isinstance(cached, list):
+                    return cached
+            except (ValueError, OSError):
+                pass  # corrupt cache entry: fall through and re-extract
         full_prompt = (
             f"{prompt}\nRules: extraction_text MUST be an exact quote from the "
             f"text, never paraphrased, never overlapping. Add attributes where "
@@ -178,7 +202,17 @@ def extract(text, prompt, examples=None, model="gemini-4-neon-low",
                     clone["char_end"] += offset
                 results.append(clone)
     results.sort(key=lambda e: (e["char_start"] is None, e["char_start"] or 0))
-    return results
+    # Drop exact duplicates (same class and span), which chunk boundaries
+    # and repeated model passes can produce.
+    seen, deduped = set(), []
+    for item in results:
+        key = (item["extraction_class"], item["char_start"], item["char_end"],
+               item["extraction_text"])
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return deduped
 
 
 def write_html(text, extractions, path):
@@ -225,6 +259,8 @@ def main(argv=None):
                         help="parallel chunk calls (default 4, 1 = sequential)")
     parser.add_argument("--out", default="extractions.jsonl",
                         help="output JSONL path (default extractions.jsonl)")
+    parser.add_argument("--strict", action="store_true",
+                        help="exit non-zero if any extraction is ungrounded")
     parser.add_argument("--no-cache", action="store_true",
                         help="ignore the on-disk result cache")
     parser.add_argument("--html", action="store_true",
@@ -237,11 +273,19 @@ def main(argv=None):
     if args.examples:
         examples = json.load(open(args.examples, encoding="utf-8"))
 
+    if args.chunk < 500:
+        parser.error("--chunk must be at least 500 characters")
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
     results = []
     texts = {}
     for path in args.text:
         text = sys.stdin.read() if path == "-" else \
             open(path, encoding="utf-8").read()
+        if not text.strip():
+            print(f"warning: {path} is empty, skipped", file=sys.stderr)
+            texts[path] = text
+            continue
         texts[path] = text
         for item in extract(text, args.prompt, examples, args.model or None,
                             args.chunk, args.jobs, not args.no_cache):
@@ -258,6 +302,9 @@ def main(argv=None):
     if args.html:
         write_html(text, results, args.out + ".html")
         print(f"highlight view -> {args.out}.html")
+    if args.strict and grounded < len(results):
+        print("strict mode: ungrounded extractions present", file=sys.stderr)
+        return 1
     return 0
 
 

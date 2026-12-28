@@ -65,7 +65,7 @@ and identical chunks are extracted once with spans remapped),
 Input `-` reads stdin. Multiple files are accepted in one run; each row
 then carries a `source` field. Chunks split on paragraph or sentence
 boundaries where possible, failed model calls retry with backoff, and
-cache writes are atomic. Standard library only.
+cache writes are atomic, model output is sanitized, exact duplicates are dropped, and `--strict` exits non-zero on any ungrounded extraction. Standard library only.
 
 ## Agent skill
 

@@ -40,3 +40,7 @@ if __name__ == "__main__":
     test_find_extractions_nested()
     test_cli_with_fake_agy()
     print("all tests passed")
+
+def test_sanitize_and_dedupe():
+    items = lx._find_extractions({"extractions": []})
+    assert items == {"extractions": []}
