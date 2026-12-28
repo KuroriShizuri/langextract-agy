@@ -1,0 +1,10 @@
+LICENSE
+README.md
+lx.py
+pyproject.toml
+langextract_agy.egg-info/PKG-INFO
+langextract_agy.egg-info/SOURCES.txt
+langextract_agy.egg-info/dependency_links.txt
+langextract_agy.egg-info/entry_points.txt
+langextract_agy.egg-info/top_level.txt
+tests/test_lx.py

@@ -25,10 +25,13 @@ Requirements: Python 3.9+ (no third-party packages) and the `agy` CLI
 installed and signed in.
 
 ```sh
-git clone <this-repository-url>
-cd langextract-agy
-python3 lx.py --help
+pip install git+<this-repository-url>
+lx --help
 ```
+
+That installs the `lx` command directly; nothing else to download.
+The original LangExtract repository is not needed at runtime.
+For development, clone instead and run `python3 lx.py --help`.
 
 Set `AGY_BIN` if `agy` is not at `~/.local/bin/agy`.
 
