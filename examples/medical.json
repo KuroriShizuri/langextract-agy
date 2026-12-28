@@ -1,0 +1,14 @@
+[
+  {
+    "text": "Paracetamol 500 mg was given for fever.",
+    "extractions": [
+      {
+        "extraction_class": "medication",
+        "extraction_text": "Paracetamol 500 mg",
+        "attributes": {
+          "indication": "fever"
+        }
+      }
+    ]
+  }
+]
