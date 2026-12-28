@@ -20,8 +20,8 @@ python3 lx.py input.txt \
 
 - `--prompt` (required): what to extract, in plain language.
 - `--examples`: few-shot JSON, `[{text, extractions: [{extraction_class, extraction_text, attributes}]}]`. One good example beats a long prompt.
-- `--model`: agy model name; omit for the default. Use a low/fast model for bulk runs.
-- `--chunk`: characters per model call (default 6000). Long documents are chunked automatically and spans stay global.
+- `--model`: agy model name (default gemini-4-neon-low, fast and accurate enough for extraction; use a stronger model for hard schemas).
+- `--chunk`: characters per model call (default 12000); `--jobs`: parallel chunk calls (default 4). Long documents are chunked automatically and spans stay global.
 - `--html`: also write a highlight view for human review.
 
 Input may be `-` for stdin. Output is JSONL, one extraction per line:

@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 __version__ = "1.0.0"
 AGY = os.environ.get("AGY_BIN", os.path.expanduser("~/.local/bin/agy"))
@@ -58,10 +59,10 @@ def _find_extractions(obj):
     return None
 
 
-def call_agy(prompt, model=None, timeout=600):
+def call_agy(prompt, model=None, timeout=600, effort="low"):
     """Run one agy turn with enforced structured output; return extraction dicts."""
     cmd = [AGY, "-p", prompt, "--output-format", "json",
-           "--json-schema", json.dumps(SCHEMA)]
+           "--json-schema", json.dumps(SCHEMA), "--effort", effort]
     if model:
         cmd += ["--model", model]
     try:
@@ -92,21 +93,30 @@ def ground(extractions, chunk, offset):
     return extractions
 
 
-def extract(text, prompt, examples=None, model=None, chunk_size=6000):
+def extract(text, prompt, examples=None, model="gemini-4-neon-low",
+            chunk_size=12000, jobs=4):
     """Extract from full text, chunking long documents. Returns list of dicts."""
     example_block = ""
     if examples:
         example_block = "\nExamples:\n" + json.dumps(examples, ensure_ascii=False)
-    results = []
-    for offset in range(0, len(text), chunk_size):
-        chunk = text[offset:offset + chunk_size]
+    chunks = [(offset, text[offset:offset + chunk_size])
+              for offset in range(0, len(text), chunk_size)]
+
+    def run(pair):
+        offset, chunk = pair
         full_prompt = (
             f"{prompt}\nRules: extraction_text MUST be an exact quote from the "
             f"text, never paraphrased, never overlapping. Add attributes where "
             f"useful.{example_block}\n\nText:\n{chunk}"
         )
-        results.extend(ground(call_agy(full_prompt, model), chunk, offset))
-    return results
+        return ground(call_agy(full_prompt, model), chunk, offset)
+
+    if jobs <= 1 or len(chunks) == 1:
+        per_chunk = [run(pair) for pair in chunks]
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            per_chunk = list(pool.map(run, chunks))
+    return [item for chunk_items in per_chunk for item in chunk_items]
 
 
 def write_html(text, extractions, path):
@@ -143,10 +153,13 @@ def main(argv=None):
                         help="JSON few-shot examples file: "
                              "[{text, extractions:[{extraction_class, "
                              "extraction_text, attributes}]}]")
-    parser.add_argument("--model", default=None,
-                        help="agy model name (default: agy's default)")
-    parser.add_argument("--chunk", type=int, default=6000,
-                        help="chunk size in characters (default 6000)")
+    parser.add_argument("--model", default="gemini-4-neon-low",
+                        help="agy model name (default gemini-4-neon-low; "
+                             "pass empty string for agy's default)")
+    parser.add_argument("--chunk", type=int, default=12000,
+                        help="chunk size in characters (default 12000)")
+    parser.add_argument("--jobs", type=int, default=4,
+                        help="parallel chunk calls (default 4, 1 = sequential)")
     parser.add_argument("--out", default="extractions.jsonl",
                         help="output JSONL path (default extractions.jsonl)")
     parser.add_argument("--html", action="store_true",
@@ -161,7 +174,8 @@ def main(argv=None):
     if args.examples:
         examples = json.load(open(args.examples, encoding="utf-8"))
 
-    results = extract(text, args.prompt, examples, args.model, args.chunk)
+    results = extract(text, args.prompt, examples, args.model or None,
+                      args.chunk, args.jobs)
     with open(args.out, "w", encoding="utf-8") as fh:
         for item in results:
             fh.write(json.dumps(item, ensure_ascii=False) + "\n")

@@ -54,8 +54,8 @@ Each JSONL row:
  "char_start": 78, "char_end": 92, "grounded": true}
 ```
 
-Options: `--model` (agy model, default is agy's default),
-`--chunk` (characters per model call, default 6000),
+Options: `--model` (default `gemini-4-neon-low`), `--jobs` (parallel chunk calls, default 4),
+`--chunk` (characters per model call, default 12000),
 `--out`, `--html` (highlight view for human review).
 Input `-` reads stdin.
 
