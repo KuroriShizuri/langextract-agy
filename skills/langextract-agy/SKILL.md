@@ -20,7 +20,7 @@ python3 lx.py input.txt \
 
 - `--prompt` (required): what to extract, in plain language.
 - `--examples`: few-shot JSON, `[{text, extractions: [{extraction_class, extraction_text, attributes}]}]`. One good example beats a long prompt.
-- `--model`: agy model name (default gemini-4-neon-high, reliability first; pass a low model only when speed matters more than recall).
+- `--model`: agy model name; omit to use agy's own default. Choose per task, e.g. gemini-4-neon-high when recall matters, a low model when speed does.
 - `--chunk`: characters per model call (default 2000, recall over speed; use 1000 for dense repetitive text). `--jobs`: parallel chunk calls (default 4). Long documents are chunked automatically and spans stay global.
 - `--html`: also write a highlight view for human review.
 - Results are cached by content hash and identical chunks are extracted once, so reruns and boilerplate-heavy documents are fast. `--no-cache` bypasses the cache.

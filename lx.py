@@ -134,7 +134,7 @@ def _cache_key(prompt, example_block, model, chunk):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def extract(text, prompt, examples=None, model="gemini-4-neon-high",
+def extract(text, prompt, examples=None, model=None,
             chunk_size=2000, jobs=4, use_cache=True):
     """Extract from full text, chunking long documents. Returns list of dicts."""
     example_block = ""
@@ -250,9 +250,10 @@ def main(argv=None):
                         help="JSON few-shot examples file: "
                              "[{text, extractions:[{extraction_class, "
                              "extraction_text, attributes}]}]")
-    parser.add_argument("--model", default="gemini-4-neon-high",
-                        help="agy model name (default gemini-4-neon-high; "
-                             "pass empty string for agy's default)")
+    parser.add_argument("--model", default=None,
+                        help="agy model name (default: agy's own default; "
+                             "e.g. gemini-4-neon-high for reliability, "
+                             "gemini-4-neon-low for speed)")
     parser.add_argument("--chunk", type=int, default=2000,
                         help="chunk size in characters (default 2000, small on purpose: recall over speed)")
     parser.add_argument("--jobs", type=int, default=4,
