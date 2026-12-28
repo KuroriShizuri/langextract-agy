@@ -57,7 +57,7 @@ Each JSONL row:
  "char_start": 78, "char_end": 92, "grounded": true}
 ```
 
-Options: `--model` (default `gemini-4-neon-low`), `--jobs` (parallel chunk calls, default 4),
+Options: `--model` (default `gemini-4-neon-high`), `--jobs` (parallel chunk calls, default 4),
 `--no-cache` (results are cached by content hash in `~/.cache/langextract-agy`,
 and identical chunks are extracted once with spans remapped),
 `--chunk` (characters per model call, default 2000, recall over speed),

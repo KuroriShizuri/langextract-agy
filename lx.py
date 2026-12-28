@@ -61,10 +61,10 @@ def _find_extractions(obj):
     return None
 
 
-def call_agy(prompt, model=None, timeout=600, effort="low"):
+def call_agy(prompt, model=None, timeout=600):
     """Run one agy turn with enforced structured output; return extraction dicts."""
     cmd = [AGY, "-p", prompt, "--output-format", "json",
-           "--json-schema", json.dumps(SCHEMA), "--effort", effort]
+           "--json-schema", json.dumps(SCHEMA)]
     if model:
         cmd += ["--model", model]
     proc = None
@@ -134,7 +134,7 @@ def _cache_key(prompt, example_block, model, chunk):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def extract(text, prompt, examples=None, model="gemini-4-neon-low",
+def extract(text, prompt, examples=None, model="gemini-4-neon-high",
             chunk_size=2000, jobs=4, use_cache=True):
     """Extract from full text, chunking long documents. Returns list of dicts."""
     example_block = ""
@@ -250,8 +250,8 @@ def main(argv=None):
                         help="JSON few-shot examples file: "
                              "[{text, extractions:[{extraction_class, "
                              "extraction_text, attributes}]}]")
-    parser.add_argument("--model", default="gemini-4-neon-low",
-                        help="agy model name (default gemini-4-neon-low; "
+    parser.add_argument("--model", default="gemini-4-neon-high",
+                        help="agy model name (default gemini-4-neon-high; "
                              "pass empty string for agy's default)")
     parser.add_argument("--chunk", type=int, default=2000,
                         help="chunk size in characters (default 2000, small on purpose: recall over speed)")
